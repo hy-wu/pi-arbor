@@ -1,3 +1,4 @@
+import { Composer } from "./composer";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -545,6 +546,22 @@ function App() {
           <p>{error ? "" : data ? "没有可读会话 " + data.root : "正在读取…"}</p>
         )}
       </main>
+      <Composer
+        focus={focus}
+        map={map}
+        refresh={() => refresh()}
+        go={go}
+        send={(m) => (api ? api.postMessage(m) : host.arbor.rpc(m))}
+        subscribe={(fn) => {
+          if (api) {
+            const listener = (e: MessageEvent) => fn(e.data);
+            window.addEventListener("message", listener);
+            return () => window.removeEventListener("message", listener);
+          }
+          host.arbor.onJob(fn);
+          return () => {};
+        }}
+      />
     </>
   );
 }

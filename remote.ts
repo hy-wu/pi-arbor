@@ -1,3 +1,4 @@
+import { testRoot } from "./rpc";
 import { execFile } from "node:child_process";
 import { gunzipSync } from "node:zlib";
 import { read } from "./core";
@@ -8,6 +9,7 @@ home=pathlib.Path.home()
 roots=[home/'.pi/agent/sessions']
 if sys.argv[1]=='server-wsl':
  roots.extend([home/'.pi/frostpi-wsl/sessions', pathlib.Path('/mnt/c/Users/example-user/.pi/agent/sessions')])
+if len(sys.argv)>2:roots=[pathlib.Path(sys.argv[2])/"sessions"]
 with gzip.GzipFile(fileobj=sys.stdout.buffer,mode='wb',compresslevel=2) as out:
  windows={}
  def scan(v):
@@ -48,6 +50,7 @@ export async function loadSessions(host: string) {
         "python3",
         "-",
         host,
+        ...(host === "server-a" && testRoot() ? [testRoot()!] : []),
       ],
       { encoding: "buffer", timeout: 60000, maxBuffer: 64 * 1024 * 1024 },
       (err, out, stderr) => {

@@ -275,3 +275,84 @@ header {
 header > * {
   flex-shrink: 0;
 }
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+main {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+header {
+  flex: none;
+}
+.composer {
+  background: #141f28;
+  border-top: 1px solid #344550;
+  padding: 9px 15px;
+  position: relative;
+  z-index: 15;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.actions b {
+  color: #79e4c6;
+}
+.actions textarea {
+  flex: 1;
+  background: #0f161d;
+  resize: vertical;
+  color: #f5fafb;
+  border: 1px solid #39515e;
+  border-radius: 9px;
+  padding: 10px;
+  font: 14px system-ui;
+  min-height: 48px;
+  max-height: 24vh;
+  margin-top: 6px;
+}
+.send {
+  background: #74dfc4;
+  color: #0b3230;
+  font-weight: 700;
+  padding: 12px 21px;
+}
+.jobs,
+.suggest {
+  position: absolute;
+  bottom: 100%;
+  right: 1%;
+  background: #17222d;
+  border: 1px solid #39515e;
+  padding: 12px;
+  width: min(600px, 95%);
+  max-height: 38vh;
+  overflow: auto;
+  border-radius: 10px;
+}
+.suggest {
+  left: 1%;
+}
+.task {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+  border-bottom: 1px solid #344550;
+}
+.task button {
+  margin-left: 10px;
+  font-size: 12px;
+}
+.task [role="alert"] {
+  color: #ffaf98;
+}
+button:disabled {
+  opacity: 0.5;
+}

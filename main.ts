@@ -1,3 +1,4 @@
+import { tasks } from "./rpc";
 import { prefs, writePref } from "./preferences";
 import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
@@ -15,6 +16,11 @@ app.whenReady().then(() => {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  const jobs = tasks((v) => {
+    if (!win.isDestroyed()) win.webContents.send("job", v);
+  });
+  ipcMain.on("rpc", (_, msg) => jobs.handle(msg));
+  win.on("closed", () => jobs.dispose());
   ipcMain.handle("preferences", () => prefs());
   ipcMain.on("save", (_, k, v) => writePref(k, v));
   ipcMain.handle("sessions", (_, source, id) => request(source, id));

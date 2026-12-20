@@ -1,3 +1,4 @@
+import { tasks } from "./rpc";
 import { prefs, writePref } from "./preferences";
 import * as vscode from "vscode";
 import { request } from "./remote";
@@ -26,7 +27,19 @@ export function activate(ctx: vscode.ExtensionContext) {
       );
       const w = panel.webview;
       const uri = (f: string) => w.asWebviewUri(vscode.Uri.joinPath(dir, f));
+      const jobs = tasks((v) => w.postMessage(v));
+      panel.onDidDispose(() => jobs.dispose());
       w.onDidReceiveMessage((m) => {
+        if (m.type === "run" || m.type === "stop") {
+          if (!vscode.workspace.isTrusted) {
+            w.postMessage({
+              job: m.id,
+              event: { done: true, error: "需要受信任的工作区" },
+            });
+            return;
+          }
+          jobs.handle(m);
+        }
         if (m?.type === "preferences") w.postMessage({ prefs: prefs() });
         if (m?.type === "save") writePref(m.key, m.value);
         if (m?.type === "sessions")
