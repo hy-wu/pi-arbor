@@ -291,7 +291,8 @@ header {
 .composer {
   background: #141f28;
   border-top: 1px solid #344550;
-  padding: 9px 15px;
+  --gutter: 15px;
+  padding: 9px var(--gutter);
   position: relative;
   z-index: 15;
 }
@@ -324,15 +325,19 @@ header {
   font-weight: 700;
   padding: 12px 21px;
 }
+.tasks-toggle {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
 .jobs,
 .suggest {
   position: absolute;
   bottom: 100%;
-  right: 1%;
+  right: var(--gutter);
   background: #17222d;
   border: 1px solid #39515e;
   padding: 12px;
-  width: min(600px, 95%);
+  width: min(600px, 100% - 2 * var(--gutter));
   max-height: 38vh;
   overflow: auto;
   border-radius: 10px;

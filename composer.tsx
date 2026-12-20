@@ -243,9 +243,6 @@ export function Composer({
             <option key={m}>{m}</option>
           ))}
         </select>
-        <button onClick={() => show(!shown)}>
-          任务 {running} / {jobs.length} {shown ? "▾" : "▴"}
-        </button>
         <small>
           {hint ||
             (mode === "summary"
@@ -256,6 +253,9 @@ export function Composer({
                   ? "从这条提问前重新发问"
                   : "基于所选节点 · Ctrl + Enter")}
         </small>
+        <button className="tasks-toggle" aria-expanded={shown} onClick={() => show(!shown)}>
+          任务 {running} / {jobs.length} {shown ? "▾" : "▴"}
+        </button>
       </div>
       {draft.startsWith("/") && (
         <div className="suggest">
