@@ -33,3 +33,7 @@
 - branch 在原文件 navigateTree，提问定位到父节点，回答定位到自身。fork 只接受用户提问，用 before 新建会话。clone 用实时 leafId + at，arborClone 用所选节点 + at，保留原 Fork 行为。并行克隆沿用 arborClone。新会话允许在复制路径末尾新增 model_change / thinking_level_change，仍校验会话 ID 和历史锚点。
 - composer.tsx 在 Branch / Fork 下按 Pi extractUserMessageText 拼接回填文本，无图片，保护手写草稿。/tree、/fork、/clone 切换模式，提交时才运行 RPC。两种 Clone 可空输入。
 - 真实本机 Pi RPC 隔离测试分批通过 12 例（summary-check.mjs）：提问/回答分支、首次和历史提问 Fork、两种带问题克隆、三种仅复制场景、三种摘要。npm test、构建、类型检查和 Electron 模拟 IPC 回填/编辑/切换/快捷键验证通过。本轮未测 SSH 和 VS Code。
+
+## 2026-12-22 语言助手规划
+
+- 计划已从 README 移到 docs/llm-translation-and-prompt-assistant.md，README 保留入口。按服务配置、单条翻译、提示词助手、会话级自动翻译四阶段实施，列出凭据边界、草稿冲突和验收用例。仅文档变更，已核对链接，尚未实现或调用翻译 API。
