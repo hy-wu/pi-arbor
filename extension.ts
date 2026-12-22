@@ -1,5 +1,5 @@
 import { tasks } from "./rpc";
-import { prefs, writePref } from "./preferences";
+import { prefs, writePref, setLocation } from "./preferences";
 import * as vscode from "vscode";
 import { request } from "./remote";
 export function activate(ctx: vscode.ExtensionContext) {
@@ -29,8 +29,20 @@ export function activate(ctx: vscode.ExtensionContext) {
       const uri = (f: string) => w.asWebviewUri(vscode.Uri.joinPath(dir, f));
       const jobs = tasks((v) => w.postMessage(v));
       panel.onDidDispose(() => jobs.dispose());
-      w.onDidReceiveMessage((m) => {
-        if (m.type === "run" || m.type === "stop") {
+      w.onDidReceiveMessage(async (m) => {
+        if (m?.type === "location") {
+          try {
+            const pick = m.reset ? undefined : await vscode.window.showOpenDialog({
+              canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
+              defaultUri: vscode.Uri.file(prefs().location.root),
+            });
+            if (!m.reset && !pick) return;
+            if (pick && pick[0].scheme !== "file") throw Error("Select a local folder");
+            w.postMessage({ locationResult: setLocation(pick?.[0].fsPath) });
+          } catch (error) { w.postMessage({ locationError: String(error) }); }
+          return;
+        }
+        if (m.type === "run" || m.type === "stop" || m.type === "followUp") {
           if (!vscode.workspace.isTrusted) {
             w.postMessage({
               job: m.id,

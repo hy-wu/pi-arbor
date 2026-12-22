@@ -1,3 +1,5 @@
+import { sessionLocation } from "./preferences";
+import { supportedLevels } from "./thinking";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
@@ -11,9 +13,9 @@ export default function(pi){
  pi.registerCommand("arbor-position",{
   description:"Pi Arbor navigation",
   async handler(args,ctx){
-   const [mode,id]=args.split(' ')
+   const [mode,id,encoded]=args.split(' ')
    if(!ctx.sessionManager.getEntry(id))throw Error("Unknown entry")
-   const result=mode==='fork'?await ctx.fork(id,{position:'at'}):await ctx.navigateTree(id,{summarize:mode==='summary'})
+   const result=mode==='fork'?await ctx.fork(id,{position:'at'}):await ctx.navigateTree(id,{summarize:mode==='summary',customInstructions:encoded?Buffer.from(encoded,'base64').toString('utf8'):undefined})
    if(result.cancelled)throw Error("Navigation cancelled")
   }
  })
@@ -24,6 +26,9 @@ P=pathlib.Path
 conf=json.loads(sys.stdin.buffer.raw.readline())
 home=P.home()
 root=P(os.environ.get("PI_CODING_AGENT_SESSION_DIR",P(os.environ.get("PI_CODING_AGENT_DIR",home/'.pi/agent'))/'sessions'))
+if conf.get('localRoot'):
+ root=P(conf['localRoot'])
+ os.environ['PI_CODING_AGENT_SESSION_DIR']=str(root)
 roots=[root]
 if conf['host']=='server-wsl':roots.append(home/'.pi/frostpi-wsl/sessions')
 if conf['test']:
@@ -61,18 +66,20 @@ type Task = {
   mode: string;
   text: string;
   model?: string;
+  effort?: string;
+  instructions?: string;
 };
 export function run(t: Task, emit: (v: any) => void) {
   const { host, mode } = t;
   if (
     testRoot() &&
-    host === "server-a" &&
+    host !== "server-wsl" &&
     !t.file.startsWith(testRoot() + "/sessions/")
   )
     throw Error("隔离模式不允许访问其他会话");
   if (
     !["local", "server-a", "server-wsl"].includes(host) ||
-    !["fork", "branch", "summary", "info"].includes(mode) ||
+    !["fork", "branch", "summary", "arbor", "info"].includes(mode) ||
     !/^[\w-]+$/.test(t.entry)
   )
     throw Error("无效节点");
@@ -100,13 +107,38 @@ export function run(t: Task, emit: (v: any) => void) {
     session: t.session,
     mode,
     plugin,
-    test: host === "server-a" ? testRoot() : "",
+    localRoot: host === "local" ? sessionLocation().root : undefined,
+    test: host !== "server-wsl" ? testRoot() : "",
   };
   proc.stdin.write(JSON.stringify(conf) + "\n");
   let ended = false,
     error = "",
     last = "",
     ready = false;
+  let settled = false;
+  let submitting = false;
+  const waiting: string[] = [];
+  async function drain() {
+    if (!ready || submitting || ended) return;
+    submitting = true;
+    while (waiting.length && !ended) {
+      const message = waiting.shift()!;
+      try {
+        const result = await cmd("prompt", { message, streamingBehavior: "followUp" });
+        if (result?.disposition === "started") settled = false;
+        emit({ accepted: message });
+      } catch (err) {
+        emit({ rejected: message, reason: String(err) });
+      }
+    }
+    submitting = false;
+    if (!settled || ended) return;
+    ready = false;
+    cmd("get_entries").then((r) => {
+      emit({ entry: r.leafId, changed: true });
+      finish(last);
+    }).catch((e) => finish(e.message));
+  }
   const pending = new Map<
     string,
     { resolve: (v: any) => void; reject: (e: Error) => void }
@@ -118,6 +150,8 @@ export function run(t: Task, emit: (v: any) => void) {
     ended = true;
     clearTimeout(timeout);
     clearTimeout(startup);
+    for (const rejected of waiting.splice(0))
+      emit({ rejected, reason: reason || "任务已结束" });
     emit({ done: true, error: reason });
     for (const p of pending.values()) p.reject(Error(reason || "结束"));
     pending.clear();
@@ -177,14 +211,10 @@ export function run(t: Task, emit: (v: any) => void) {
       emit({ changed: true });
     }
     if (m.type === "tool_execution_start") emit({ status: m.toolName });
+    if (m.type === "queue_update") emit({ queued: m.followUp });
     if (ready && m.type === "agent_settled") {
-      ready = false;
-      cmd("get_entries")
-        .then((r) => {
-          emit({ entry: r.leafId, changed: true });
-          finish(last);
-        })
-        .catch((e) => finish(e.message));
+      settled = true;
+      void drain();
     }
   });
   async function start() {
@@ -194,7 +224,12 @@ export function run(t: Task, emit: (v: any) => void) {
     if (mode === "info") {
       const models = await cmd("get_available_models"),
         commands = await cmd("get_commands");
+      const levels = Object.fromEntries(models.models.map((m: any) =>
+        [m.provider + "/" + m.id, supportedLevels(m)]));
+      const current = await cmd("get_available_thinking_levels").catch(() => null);
+      levels[""] = current?.levels ?? supportedLevels(state.model);
       emit({
+        levels,
         file: host + ":" + t.file,
         models: models.models.map((m: any) => m.provider + "/" + m.id),
         commands: commands.commands.map((c: any) => "/" + c.name),
@@ -216,11 +251,26 @@ export function run(t: Task, emit: (v: any) => void) {
     const before = await cmd("get_entries");
     if (!before.entries.some((e: any) => e.id === t.entry))
       throw Error("目标节点不存在");
-    if (mode === "summary" && before.leafId === t.entry)
-      throw Error("请选择要回到的历史节点");
-    if (mode === "fork" || before.leafId !== t.entry) {
+    const summarize = mode === "summary" || mode === "arbor";
+    let destination = t.entry;
+    if (mode === "arbor") {
+      const entries = new Map<string, any>(before.entries.map((e: any) => [e.id, e]));
+      const seen = new Set<string>();
+      let first;
+      for (let e = entries.get(before.leafId); e; e = entries.get(e.parentId)) {
+        if (seen.has(e.id)) throw Error("会话路径存在循环");
+        seen.add(e.id);
+        if (e.message?.role === "user") first = e;
+      }
+      if (!first) throw Error("当前分支没有可总结的提问");
+      destination = first.id;
+    } else if (mode === "summary" && before.leafId === destination)
+      throw Error("Pi 总结需要选择较早的节点。要总结当前整条分支，请选 arbor:总结后分支");
+    if (mode === "fork" || summarize || before.leafId !== destination) {
+      const instructions = summarize && t.instructions?.trim();
       const r = await cmd("prompt", {
-        message: "/arbor-position " + mode + " " + t.entry,
+        message: "/arbor-position " + (summarize ? "summary" : mode) + " " + destination +
+          (instructions ? " " + Buffer.from(instructions).toString("base64") : ""),
       });
       if (r?.disposition !== "handled") throw Error("当前 Pi 未处理导航指令");
     }
@@ -229,7 +279,7 @@ export function run(t: Task, emit: (v: any) => void) {
       throw Error("Pi 未完成会话切换");
     const tree = await cmd("get_entries");
     const leaf = tree.entries.find((e: any) => e.id === tree.leafId);
-    const selected = before.entries.find((e: any) => e.id === t.entry);
+    const selected = before.entries.find((e: any) => e.id === destination);
     const target =
       selected.message?.role === "user" ? selected.parentId : selected.id;
     if (
@@ -240,12 +290,20 @@ export function run(t: Task, emit: (v: any) => void) {
       !(leaf?.type === "branch_summary" && leaf.parentId === target)
     )
       throw Error("未定位到指定历史节点，已停止");
+    if (summarize && (leaf?.type !== "branch_summary" || leaf.fromId !== before.leafId ||
+        leaf.parentId !== target || before.entries.some((e: any) => e.id === leaf.id)))
+      throw Error("未生成预期的分支摘要，请检查会话树");
     if (t.model) {
       const [provider, ...id] = t.model.split("/");
       await cmd("set_model", { provider, modelId: id.join("/") });
     }
-    if (mode === "summary" && leaf?.type !== "branch_summary")
-      throw Error("没有生成摘要，请选择另一条分支的历史节点");
+    if (t.effort) {
+      const { levels } = await cmd("get_available_thinking_levels");
+      if (!levels.includes(t.effort))
+        throw Error("当前模型不支持 " + t.effort + "，可选等级为 " + levels.join(" / "));
+      await cmd("set_thinking_level", { level: t.effort });
+    }
+
     if (mode === "fork" && tree.leafId !== t.entry)
       throw Error("派生位置不一致");
     emit({
@@ -263,24 +321,43 @@ export function run(t: Task, emit: (v: any) => void) {
       return finish();
     }
     ready = true;
+    submitting = true;
     const result = await cmd("prompt", { message: t.text });
+    submitting = false;
     if (result?.disposition === "handled") {
       emit({ changed: true });
       finish();
-    }
+    } else void drain();
   }
   start().catch((e) => finish(e.message));
-  return () => {
+  return Object.assign(() => {
     cmd("abort").catch(() => {});
     finish("已停止");
-  };
+  }, {
+    followUp(message: string) {
+      if (ended || (settled && !ready) || mode === "info" ||
+          !t.text.trim() || t.text.trim() === "/compact" ||
+          message.startsWith("/arbor-position")) {
+        emit({ rejected: message, reason: "当前任务无法追加" });
+        return;
+      }
+      waiting.push(message);
+      void drain();
+    },
+  });
 }
 
 export function tasks(send: (packet: any) => void) {
-  const active = new Map<string, () => void>();
+  const active = new Map<string, ReturnType<typeof run>>();
   return {
     handle(msg: any) {
       const { id, task } = msg;
+      if (msg.type === "followUp") {
+        const job = active.get(id);
+        if (job) job.followUp(msg.message);
+        else send({ job: id, event: { rejected: msg.message, reason: "任务已结束" } });
+        return;
+      }
       if (msg.type === "stop") {
         active.get(id)?.();
         return;

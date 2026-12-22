@@ -1,7 +1,7 @@
 {
   "name": "pi-arbor",
   "publisher": "local-arbor",
-  "version": "0.4.1",
+  "version": "0.4.3",
   "displayName": "Pi Arbor",
   "description": "Explore, branch and prompt Pi sessions over RPC",
   "engines": {

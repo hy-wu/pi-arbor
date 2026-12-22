@@ -1,3 +1,4 @@
+import {tr} from "./locale";
 import React, { useState } from "react";
 import type { Session, Entry } from "./core";
 import {
@@ -39,15 +40,15 @@ export function Stats({ e }: { e: Entry }) {
       {u && (
         <>
           <div>
-            输入 {u.input} · 输出 {u.output} · 合计 {u.totalTokens ?? "—"}
+            {tr("输入")} {u.input} {tr("· 输出")} {u.output} {tr("· 合计")} {u.totalTokens ?? "—"}
           </div>
           <div>
-            缓存读 {u.cacheRead ?? 0} · 写 {u.cacheWrite ?? 0}{" "}
-            {u.reasoning ? " · 推理 " + u.reasoning : ""}
+            {tr("缓存读")} {u.cacheRead ?? 0} {tr("· 写")} {u.cacheWrite ?? 0}{" "}
+            {u.reasoning ? tr(" · 推理 ") + u.reasoning : ""}
           </div>
           {ctx !== null && (
             <div>
-              输入上下文 {ctx.toLocaleString()}{" "}
+              {tr("输入上下文")} {ctx.toLocaleString()}{" "}
               {m.window
                 ? " / " +
                   m.window.toLocaleString() +
@@ -59,7 +60,7 @@ export function Stats({ e }: { e: Entry }) {
           )}
           {Number.isFinite(u.cost?.total) && (
             <span>
-              {u.cost.totalFromProvider ? "费用" : "估算"} $
+              {u.cost.totalFromProvider ? tr("费用") : tr("估算")} $
               {u.cost.total.toFixed(6)}{" "}
             </span>
           )}
@@ -78,6 +79,9 @@ export function Stats({ e }: { e: Entry }) {
 export type Boards = Record<string, string[]>;
 const names = ["目录", "机器", "板块"];
 const date = (s: Session) => s.entries.at(-1)?.time || s.time || "";
+const sessionInfo = (s: Session) =>
+  [s.machine, s.id.slice(-6), s.entries.length + tr(" 条")].filter(Boolean).join(" · ");
+
 export function Library({
   sessions,
   boards,
@@ -96,12 +100,12 @@ export function Library({
   function rule(k: string) {
     return (
       <select
-        aria-label={k + "排序"}
+        aria-label={tr(k) + tr("排序")}
         value={sort[k] || "最近"}
         onChange={(e) => setSort({ ...sort, [k]: e.target.value })}
       >
         {["最近", "最早", "名称↑", "名称↓", "数量↓"].map((x) => (
-          <option key={x}>{x}</option>
+          <option key={x} value={x}>{tr(x)}</option>
         ))}
       </select>
     );
@@ -138,15 +142,13 @@ export function Library({
             key={s.file}
             className={active === s.file ? "active" : ""}
             onClick={() => go(s.file)}
-            title={s.cwd + " · " + s.title}
+            title={[s.title, s.cwd, sessionInfo(s)].join("\n")}
           >
             <div>
               {s.source ? "↳ " : ""}
               {s.title}
             </div>
-            <small>
-              {s.machine} · {s.id.slice(-6)} · {s.entries.length} 条
-            </small>
+            <small>{sessionInfo(s)}</small>
           </button>
         ));
     const buckets = new Map<string, Session[]>();
@@ -158,8 +160,8 @@ export function Library({
           : k === "机器"
             ? [s.machine]
             : boards[s.file];
-      for (const v of parts?.length ? parts : ["未分组"]) {
-        const name = v || "· 当前目录";
+      for (const v of parts?.length ? parts : [tr("未分组")]) {
+        const name = v || tr("· 当前目录");
         if (!buckets.has(name)) buckets.set(name, []);
         buckets.get(name)!.push(s);
       }
@@ -180,6 +182,8 @@ export function Library({
           <div key={key}>
             <button
               className="group"
+              title={name + " · " + items.length + tr(" 个会话")}
+              aria-expanded={!shut.has(key)}
               onClick={() => {
                 const c = new Set(shut);
                 if (!c.delete(key)) c.add(key);
@@ -200,10 +204,10 @@ export function Library({
   return (
     <>
       <details>
-        <summary>分组与排序 · {flat ? "平铺" : order.join(" › ")}</summary>
+        <summary>{tr("分组与排序 ·")} {flat ? tr("平铺") : order.map(k=>tr(k)).join(" › ")}</summary>
         {order.map((k, i) => (
           <div key={k}>
-            {k} {rule(k)}
+            {tr(k)} {rule(k)}
             <button
               disabled={!i}
               onClick={() => {
@@ -217,9 +221,9 @@ export function Library({
             </button>
           </div>
         ))}
-        会话 {rule("会话")}
+        {tr("会话")} {rule("会话")}
         <button onClick={() => setFlat(!flat)}>
-          {flat ? "目录树" : "平铺"}
+          {flat ? tr("目录树") : tr("平铺")}
         </button>
       </details>
       {tree(sessions, 0, "")}
@@ -258,7 +262,7 @@ export function Canvas({
       id: root,
       position: positions[root] ?? { x, y: 0 },
       data: { label: cwd },
-      style: { background: "#203c42", color: "#97efe0", width: 240 },
+      style: { background: "var(--tint)", color: "var(--accent)", width: 240 },
     });
     list.forEach((s, i) => {
       nodes.push({
@@ -275,7 +279,7 @@ export function Canvas({
             </>
           ),
         },
-        style: { width: 240, background: "#202e40", color: "#deebff" },
+        style: { width: 240, background: "var(--panel)", color: "var(--ink)" },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
       });
@@ -306,14 +310,13 @@ export function Canvas({
   return (
     <section>
       <nav>
-        <select value={board} onChange={(e) => choose(e.target.value)}>
-          <option value="">全部板块</option>
+        <select aria-label={tr("板块")} value={board} onChange={(e) => choose(e.target.value)}>
+          <option value="">{tr("全部板块")}</option>
           {[...new Set(Object.values(boards).flat())].map((b) => (
             <option key={b}>{b}</option>
           ))}
         </select>
-        <button onClick={() => move({})}>重排</button>双击会话进入 ·
-        拖动端点关联 · 双击金线移除
+        <button onClick={() => move({})}>{tr("重排")}</button>{tr("双击会话进入 ·\n        拖动端点关联 · 双击金线移除")}
       </nav>
       <div style={{ flex: 1 }}>
         <ReactFlow

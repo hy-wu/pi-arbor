@@ -1,3 +1,5 @@
+import {Appearance,Location} from "./appearance";
+import {tr} from "./locale";
 import { Composer } from "./composer";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -18,7 +20,7 @@ import "highlight.js/styles/github-dark.css";
 import "katex/dist/katex.min.css";
 import "./ui.css";
 import { Library, Stats, Canvas, saved, type Boards } from "./library";
-import { compact, forest, layout, type Item } from "./graph";
+import { isFinalAnswer, compact, forest, layout, type Item } from "./graph";
 import type { read } from "./core";
 type Data = ReturnType<typeof read>;
 const host = window as any;
@@ -33,23 +35,46 @@ const names: Record<string, string> = {
   thinking_level_change: "推理级别",
 };
 const label = (n: Item) =>
-  n.e ? names[n.e.role] || n.e.role : n.s.source ? "Fork / 派生" : "会话";
+  n.e?.role === "assistant"
+    ? isFinalAnswer(n.e) ? tr("最终回答") : n.e.tool || n.e.stopReason === "toolUse" ? tr("工具调用") : tr("中间或未完成回答")
+    : n.e ? tr(names[n.e.role] || n.e.role) : n.s.source ? tr("Fork / 派生") : tr("会话");
 const title = (n: Item) =>
   n.e ? n.e.text.replace(/~~~json|[#*`]/g, "").trim() : n.s.title;
+const roleIcons: Record<string, string> = {
+  user: "M5 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M2 15a6 5 0 0 1 12 0",
+  assistant: "M2 2h12v9H8l-4 3v-3H2z M5 5h6M5 8h4",
+  session: "M2 3h5l2 2h5v8H2z",
+  branch_summary: "M4 2v12M4 10q8 0 8-7M9 5l3-3 3 3",
+  compaction: "M4 2l4 4 4-4M4 14l4-4 4 4",
+  toolResult: "M2 3l5 5-5 5M8 13h6",
+  model_change: "M8 1l6 3v8l-6 3-6-3V4zM2 4l6 3 6-3M8 7v8",
+  thinking_level_change: "M6 12v-2a5 5 0 1 1 4 0v2zM6 15h4",
+};
 function Card({ data: d }: any) {
-  const { n, count, toggle, chunk, expand, open } = d;
+  const { n, count, toggle, chunk, expand, open, dense } = d;
+  const role = n.e?.role || "session";
+  const info = n.children.length > 1
+    ? n.children.length + tr(" 路")
+    : n.e?.id.slice(0, 6) || n.s.id.slice(-6);
   return (
-    <div className={"card " + (n.e?.role || "session")}>
+    <div
+      className={"card " + role}
+      title={dense ? label(n) + " · " + info + "\n" + title(n).slice(0, 240) : undefined}
+    >
       <Handle type="target" position={Position.Top} />
-      <b>{label(n)}</b>{" "}
-      <small>
-        {n.children.length > 1
-          ? n.children.length + " 路"
-          : n.e?.id.slice(0, 6) || n.s.id.slice(-6)}
-      </small>
+      {dense ? (
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"
+          stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"
+          role="img" aria-label={label(n)}>
+          <path d={roleIcons[role] || "M3 2h10v12H3zM6 6h4M6 9h4"} />
+        </svg>
+      ) : (
+        <><b>{label(n)}</b>{" "}<small>{info}</small></>
+      )}
       {!!n.children.length && (
         <button
           className="fold nodrag"
+          title={count ? tr("展开子节点") : tr("折叠子节点")}
           onClick={(e) => {
             e.stopPropagation();
             toggle(n.key);
@@ -67,7 +92,7 @@ function Card({ data: d }: any) {
             expand(n.key);
           }}
         >
-          {open ? "收起" : "展开"} {chunk.length} 条 · 工具{" "}
+          {open ? tr("收起") : tr("展开")} {chunk.length} {tr("条 · 工具")}{" "}
           {chunk.filter((k: any) => k.e.tool).length}
         </button>
       )}
@@ -92,9 +117,9 @@ function Rich({ value }: { value: string }) {
       remarkPlugins={[math, gfm]}
       rehypePlugins={[[katex, { trust: false, maxExpand: 500 }]]}
       components={{
-        img: () => <em>[图片]</em>,
+        img: () => <em>{tr("[图片]")}</em>,
         a: ({ children }) => (
-          <span style={{ color: "#58cbb5" }}>{children}</span>
+          <span style={{ color: "var(--accent)" }}>{children}</span>
         ),
         code: ({ children, className }) => {
           const lang = className?.replace("language-", "");
@@ -132,6 +157,11 @@ function App() {
     ),
     [error, fail] = useState(""),
     [busy, loading] = useState(true);
+  const [language,changeLanguage] = saved("language","zh");
+  const [density, setDensity] = saved("density", "standard");
+  const settings = useRef<HTMLDialogElement>(null);
+  const [sendMode, setSendMode] = saved("sendMode", "enter");
+  const dense = density === "compact";
   const [boards, save] = saved<Boards>("boards", {});
   const [canvas, view] = useState(false),
     [opened, expand] = useState(new Set<string>()),
@@ -209,8 +239,8 @@ function App() {
     [map, opened],
   );
   const rows = useMemo(
-    () => (top ? layout(full ? map : visible, top.key, closed) : []),
-    [map, visible, full, top, closed],
+    () => (top ? layout(full ? map : visible, top.key, closed, dense) : []),
+    [map, visible, full, top, closed, dense],
   );
   function go(k: string) {
     if (!map.has(k)) return;
@@ -236,7 +266,7 @@ function App() {
   function center() {
     const r = rows.find((r) => r.n.key === focus?.key);
     if (r)
-      flow.current?.setCenter(r.x + 111, r.y + 36, {
+      flow.current?.setCenter(r.x + (dense ? 100 : 111), r.y + (dense ? 12 : 36), {
         zoom: 0.92,
         duration: 200,
       });
@@ -286,37 +316,67 @@ function App() {
   );
   const e = focus?.e;
   return (
-    <>
+    <div className={dense ? "workbench dense" : "workbench"}>
       <header>
         <button onClick={() => show(!nav)}>☰</button>
         <strong>⑂　Pi Arbor</strong>
         <button onClick={() => view(!canvas)}>
-          {canvas ? "返回会话树" : "超会话画布"}
+          {canvas ? tr("返回会话树") : tr("超会话画布")}
         </button>
         <select
-          aria-label="会话主机"
+          aria-label={tr("会话主机")}
           value={source}
           onChange={(e) => refresh(e.target.value)}
         >
-          <option value="pair">本机 + server-a</option>
-          <option value="all">全部机器</option>
-          <option value="local">本机</option>
+          <option value="pair">{tr("本机 + server-a")}</option>
+          <option value="all">{tr("全部机器")}</option>
+          <option value="local">{tr("本机")}</option>
           <option>server-a</option>
           <option>server-wsl</option>
         </select>
+        <select
+          aria-label={tr("界面密度")}
+          title={tr("界面密度")}
+          value={dense ? "compact" : "standard"}
+          onChange={(e) => setDensity(e.target.value)}
+        >
+          <option value="standard">{tr("标准")}</option>
+          <option value="compact">{tr("紧凑")}</option>
+        </select>
         <small>
-          {data?.sessions.length} 会话　 /　
-          {map.size - (data?.sessions.length || 0)} 条记录
+          {data?.sessions.length} {tr("会话　 /")}　
+          {map.size - (data?.sessions.length || 0)} {tr("条记录")}
         </small>
         <span style={{ flex: 1 }} />
         {!!data?.warnings.length && (
           <details>
-            <summary>{data.warnings.length} 条提示</summary>
+            <summary>{data.warnings.length} {tr("条提示")}</summary>
             <pre>{data.warnings.join("\n")}</pre>
           </details>
         )}
-        <button onClick={() => refresh()}>{busy ? "读取中…" : "↻ 刷新"}</button>
+        <button onClick={() => refresh()}>{busy ? tr("读取中…") : tr("↻ 刷新")}</button>
+        <button onClick={() => settings.current?.showModal()}>{tr("⚙ 设置")}</button>
       </header>
+      <dialog className="settings" ref={settings} aria-labelledby="settings-title">
+        <h2 id="settings-title">{tr("设置")}</h2>
+        <Appearance language={language} changeLanguage={changeLanguage} />
+        <fieldset>
+          <legend>{tr("发送方式")}</legend>
+          {[
+            ["enter", tr("Enter 发送（Pi 默认）"), tr("Shift+Enter 或 Ctrl+J 换行")],
+            ["ctrl", tr("Ctrl / ⌘ + Enter 发送"), tr("Enter、Shift+Enter 或 Ctrl+J 换行")],
+          ].map(([value, title, detail]) => (
+            <label key={value}>
+              <input type="radio" name="sendMode" value={value}
+                checked={sendMode === value} onChange={() => setSendMode(value)} />
+              <span>{title}<small>{detail}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <p>{tr("生成时按 Alt+Enter 排队追加消息，空闲时直接发送。")}</p>
+        <Location api={api} refresh={()=>refresh()} />
+        <form method="dialog"><button>{tr("完成")}</button></form>
+      </dialog>
       <main>
         {error && (
           <p role="alert">
@@ -326,7 +386,7 @@ function App() {
         {nav && (
           <aside>
             <input
-              placeholder="搜索消息与会话…"
+              placeholder={tr("搜索消息与会话…")}
               value={q}
               onChange={(ev) => search(ev.target.value)}
             />
@@ -338,30 +398,26 @@ function App() {
                 go={go}
               />
             ) : (
-              matches.map((n) => (
-                <button
-                  key={n.key}
-                  className={focus?.s === n.s ? "active" : ""}
-                  onClick={() => go(n.key)}
-                >
-                  <small>
-                    {n.s.cwd.split("/").pop()} · {n.s.time?.slice(5, 10)}
-                  </small>
-                  <div>
-                    {n.s.source ? "↳ " : ""}
-                    {title(n)}
-                  </div>
-                  <small>
-                    {n.e
-                      ? label(n)
-                      : n.s.entries.length +
-                        " 条 · " +
-                        n.s.id.slice(-6) +
-                        " · " +
-                        (depth(n) ? "派生 " + depth(n) : "根会话")}
-                  </small>
-                </button>
-              ))
+              matches.map((n) => {
+                const location = [n.s.cwd.split("/").pop(), n.s.time?.slice(5, 10)]
+                  .filter(Boolean).join(" · ");
+                const info = n.e ? label(n) : [
+                  n.s.entries.length + tr(" 条"), n.s.id.slice(-6),
+                  depth(n) ? tr("派生 ") + depth(n) : tr("根会话"),
+                ].join(" · ");
+                return (
+                  <button
+                    key={n.key}
+                    className={focus?.s === n.s ? "active" : ""}
+                    title={dense ? [title(n).slice(0, 240), location, info].join("\n") : undefined}
+                    onClick={() => go(n.key)}
+                  >
+                    <small>{location}</small>
+                    <div>{n.s.source ? "↳ " : ""}{title(n)}</div>
+                    <small>{info}</small>
+                  </button>
+                );
+              })
             )}
           </aside>
         )}
@@ -372,15 +428,15 @@ function App() {
             <section>
               <nav>
                 <select
-                  aria-label="跳到分叉点"
+                  aria-label={tr("跳到分叉点")}
                   value=""
                   onChange={(ev) => go(ev.target.value)}
                 >
-                  <option value="">分叉与摘要 ({points.length})</option>
+                  <option value="">{tr("分叉与摘要 (")}{points.length})</option>
                   {points.map((n) => (
                     <option key={n.key} value={n.key}>
                       {n.s.id.slice(-6)} · {label(n)}{" "}
-                      {n.children.length > 1 ? n.children.length + " 路" : ""} ·{" "}
+                      {n.children.length > 1 ? n.children.length + tr(" 路") : ""} ·{" "}
                       {title(n).slice(0, 28)}
                     </option>
                   ))}
@@ -394,7 +450,7 @@ function App() {
                       select(owner.get(focus.key)!);
                   }}
                 >
-                  精简
+                  {tr("精简")}
                 </button>
                 <button
                   onClick={() => {
@@ -402,7 +458,7 @@ function App() {
                     all(true);
                   }}
                 >
-                  全部展开
+                  {tr("全部展开")}
                 </button>
                 <button
                   onClick={() => {
@@ -410,11 +466,11 @@ function App() {
                     select(top!.key);
                   }}
                 >
-                  全部收起
+                  {tr("全部收起")}
                 </button>
-                <button onClick={center}>◎ 定位</button>
+                <button onClick={center}>{tr("◎ 定位")}</button>
                 <button onClick={() => flow.current?.fitView({ padding: 0.1 })}>
-                  全图
+                  {tr("全图")}
                 </button>
               </nav>
               <div style={{ flex: 1 }}>
@@ -436,6 +492,7 @@ function App() {
                     selected: n.key === focus.key,
                     data: {
                       n,
+                      dense,
                       count,
                       toggle,
                       chunk: full
@@ -456,18 +513,18 @@ function App() {
                   edges={edges}
                   onNodeClick={(_, n) => go(n.id)}
                 >
-                  <Background color="#34404a" />
+                  <Background color="var(--line)" />
                   <Controls showInteractive={false} />
                 </ReactFlow>
               </div>
               <footer>
-                ━ 上下文　 <i>┄ 派生</i>　 <em>┄ 摘要来源</em>　 {rows.length}{" "}
-                可见
+                {tr("━ 上下文")}　 <i>{tr("┄ 派生")}</i>　 <em>{tr("┄ 摘要来源")}</em>　 {rows.length}{" "}
+                {tr("可见")}
               </footer>
             </section>
             <article key={focus.key}>
               <input
-                placeholder="超会话板块，逗号分隔 · 回车保存"
+                placeholder={tr("超会话板块，逗号分隔 · 回车保存")}
                 defaultValue={boards[focus.s.file]?.join(", ")}
                 onKeyDown={(ev) => {
                   if (ev.key === "Enter") ev.currentTarget.blur();
@@ -498,14 +555,14 @@ function App() {
               {focus.up && (
                 <button onClick={() => go(focus.up!)}>
                   {e
-                    ? "↑ 上一节点"
+                    ? tr("↑ 上一节点")
                     : focus.s.anchor
-                      ? "↖ 父会话 · 推断共享位置"
-                      : "↖ 父会话"}
+                      ? tr("↖ 父会话 · 推断共享位置")
+                      : tr("↖ 父会话")}
                 </button>
               )}
               {focus.summary && (
-                <button onClick={() => go(focus.summary!)}>↖ 摘要来源</button>
+                <button onClick={() => go(focus.summary!)}>{tr("↖ 摘要来源")}</button>
               )}
               {e ? (
                 <>
@@ -516,13 +573,13 @@ function App() {
                 <>
                   <h3>{focus.s.title}</h3>
                   <p>{focus.s.file}</p>
-                  {focus.s.source && <p>派生自 {focus.s.source}</p>}
+                  {focus.s.source && <p>{tr("派生自")} {focus.s.source}</p>}
                 </>
               )}
               {groups.has(focus.key) && !full && !opened.has(focus.key) && (
                 <details>
                   <summary>
-                    连续记录 · {groups.get(focus.key)!.length} 条
+                    {tr("连续记录 ·")} {groups.get(focus.key)!.length} {tr("条")}
                   </summary>
                   {groups.get(focus.key)!.map((k) => {
                     const item = map.get(k)!;
@@ -543,10 +600,11 @@ function App() {
             </article>
           </>
         ) : (
-          <p>{error ? "" : data ? "没有可读会话 " + data.root : "正在读取…"}</p>
+          <p>{error ? "" : data ? tr("没有可读会话 ") + data.root : tr("正在读取…")}</p>
         )}
       </main>
       <Composer
+        ctrlSend={sendMode === "ctrl"}
         focus={focus}
         map={map}
         refresh={() => refresh()}
@@ -562,7 +620,7 @@ function App() {
           return () => {};
         }}
       />
-    </>
+    </div>
   );
 }
 function start(prefs: any) {

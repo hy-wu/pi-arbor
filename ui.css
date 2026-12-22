@@ -3,8 +3,8 @@
 }
 body {
   margin: 0;
-  background: #10161d;
-  color: #dce5ef;
+  background: var(--base);
+  color: var(--ink);
   font:
     14px/1.6 system-ui,
     sans-serif;
@@ -13,7 +13,7 @@ button,
 input {
   font: inherit;
   border: 0;
-  background: #202b36;
+  background: var(--control);
   color: inherit;
   border-radius: 7px;
   padding: 6px 11px;
@@ -23,8 +23,8 @@ button {
 }
 button:hover,
 .active {
-  background: #243d41;
-  color: #82ecd4;
+  background: var(--tint);
+  color: var(--accent);
 }
 header,
 nav,
@@ -33,19 +33,19 @@ footer {
   align-items: center;
   gap: 9px;
   padding: 12px 16px;
-  background: #161e27;
+  background: var(--panel);
 }
 header {
   height: 60px;
-  border-bottom: 1px solid #293442;
+  border-bottom: 1px solid var(--line);
 }
 strong {
   font-size: 18px;
-  color: #79e4c6;
+  color: var(--accent);
 }
 small,
 footer {
-  color: #92a4b8;
+  color: var(--subtle);
   font-size: 12px;
 }
 main {
@@ -55,7 +55,7 @@ main {
 aside,
 article {
   overflow: auto;
-  background: #161d26;
+  background: var(--panel);
   padding: 16px;
 }
 aside {
@@ -101,21 +101,21 @@ pre,
 .katex-display {
   overflow: auto;
   padding: 13px;
-  background: #0e141b;
+  background: var(--base);
   border-radius: 8px;
 }
 code {
   font: 13px/1.65 monospace;
-  color: #a5dddb;
+  color: var(--accent);
 }
 hr {
   border: 0;
-  border-top: 1px solid #35414d;
+  border-top: 1px solid var(--line);
   margin: 22px 0;
 }
 td,
 th {
-  border: 1px solid #526070;
+  border: 1px solid var(--line);
   padding: 6px;
 }
 table {
@@ -126,40 +126,40 @@ table {
 .card {
   width: 222px;
   height: 76px;
-  background: #1e2935;
-  border: 1px solid #405062;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 11px;
   padding: 9px 12px;
-  color: #a4b6ca;
+  color: var(--subtle);
 }
 .card > div:not(.react-flow__handle) {
   margin-top: 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #e3ebef;
+  color: var(--ink);
 }
 .session,
 i {
-  color: #c1abff;
+  color: light-dark(#704cb4, #c1abff);
 }
 .user {
-  color: #81bfff;
+  color: light-dark(#235aa3, #81bfff);
 }
 .assistant {
-  color: #6bdcb5;
+  color: var(--accent);
 }
 .branch_summary,
 em {
-  color: #ffbd71;
+  color: light-dark(#995206, #ffbd71);
 }
 .selected .card {
-  border-color: #67ebcf;
-  box-shadow: 0 0 0 3px #4af8c122;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .fold {
   float: right;
-  background: #324151;
+  background: var(--control);
   padding: 0 8px;
 }
 .react-flow__controls button {
@@ -189,16 +189,16 @@ details pre {
   }
 }
 select {
-  background: #23343f;
+  background: var(--control);
   border: none;
-  color: #82ecd4;
+  color: var(--accent);
   padding: 6px;
   border-radius: 6px;
-  max-width: 140px;
+  max-width: min(200px, 80vw);
 }
 .react-flow__controls button {
   padding: 3px;
-  color: #dde9ee;
+  color: var(--ink);
 }
 .react-flow__controls svg {
   fill: currentColor;
@@ -215,33 +215,33 @@ select {
   left: 20px;
   font-size: 11px;
   padding: 3px 7px;
-  background: #304254;
-  color: #b3d6e7;
+  background: var(--control);
+  color: var(--subtle);
 }
 .stats {
-  border-left: 2px solid #78d3c6;
+  border-left: 2px solid var(--accent);
   padding: 8px 12px;
   font-size: 12px;
-  color: #abced6;
-  background: #182432;
+  color: var(--subtle);
+  background: var(--control);
   margin: 12px 0;
 }
 .card.user {
   border-color: #5786c3;
-  background: #20334c;
+  background: light-dark(#e9f2ff, #20334c);
 }
 .selected .card {
-  background: #204342;
+  background: var(--tint);
 }
 .indent {
   margin-left: 5px;
   padding-left: 3px;
-  border-left: 1px solid #334151;
+  border-left: 1px solid var(--line);
 }
 aside .group {
   padding: 2px 0;
   background: none;
-  color: #92cfcb;
+  color: var(--accent);
   margin: 0;
   overflow-wrap: anywhere;
   text-align: left;
@@ -259,7 +259,7 @@ article input {
 p[role="alert"] {
   position: absolute;
   top: 48px;
-  background: #563438;
+  background: light-dark(#ffe6e7, #563438);
   padding: 6px;
   z-index: 30;
   right: 0;
@@ -275,7 +275,7 @@ header {
 header > * {
   flex-shrink: 0;
 }
-#root {
+.workbench {
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -289,8 +289,8 @@ header {
   flex: none;
 }
 .composer {
-  background: #141f28;
-  border-top: 1px solid #344550;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
   --gutter: 15px;
   padding: 9px var(--gutter);
   position: relative;
@@ -304,14 +304,14 @@ header {
   font-size: 12px;
 }
 .actions b {
-  color: #79e4c6;
+  color: var(--accent);
 }
 .actions textarea {
   flex: 1;
-  background: #0f161d;
+  background: var(--base);
   resize: vertical;
-  color: #f5fafb;
-  border: 1px solid #39515e;
+  color: var(--ink);
+  border: 1px solid var(--line);
   border-radius: 9px;
   padding: 10px;
   font: 14px system-ui;
@@ -320,8 +320,8 @@ header {
   margin-top: 6px;
 }
 .send {
-  background: #74dfc4;
-  color: #0b3230;
+  background: var(--accent);
+  color: light-dark(#ffffff, #0b3230);
   font-weight: 700;
   padding: 12px 21px;
 }
@@ -334,8 +334,8 @@ header {
   position: absolute;
   bottom: 100%;
   right: var(--gutter);
-  background: #17222d;
-  border: 1px solid #39515e;
+  background: var(--panel);
+  border: 1px solid var(--line);
   padding: 12px;
   width: min(600px, 100% - 2 * var(--gutter));
   max-height: 38vh;
@@ -349,15 +349,333 @@ header {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 6px 0;
-  border-bottom: 1px solid #344550;
+  border-bottom: 1px solid var(--line);
 }
 .task button {
   margin-left: 10px;
   font-size: 12px;
 }
 .task [role="alert"] {
-  color: #ffaf98;
+  color: light-dark(#a42815, #ffaf98);
 }
 button:disabled {
   opacity: 0.5;
 }
+
+.dense {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.dense :is(header, nav, footer) {
+  padding: 5px 9px;
+  gap: 5px;
+}
+.dense header {
+  height: 42px;
+}
+.dense strong {
+  font-size: 16px;
+}
+.dense :is(button, input, select, .actions textarea, pre, .katex-display, .jobs, .suggest) {
+  border-radius: 0;
+}
+.dense :is(header, aside, nav, article, .composer) :is(button, input, select) {
+  padding: 2px 6px;
+}
+.dense aside {
+  padding: 5px 0;
+}
+.dense aside > input {
+  width: calc(100% - 12px);
+  margin: 0 6px 4px;
+}
+.dense aside details {
+  margin: 0 6px 4px;
+}
+.dense aside details button {
+  margin: 0;
+}
+.dense aside button:not(details button) {
+  display: block;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 6px;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+}
+.dense aside button:not(details button):hover {
+  background: var(--control);
+}
+.dense aside button.active {
+  background: var(--tint);
+  color: var(--accent);
+}
+.dense aside button div,
+.dense aside button.group {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dense aside button small {
+  display: none;
+}
+.dense .indent {
+  margin-left: 11px;
+  padding-left: 0;
+}
+.dense article {
+  padding: 8px 12px;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+.dense article :is(strong, b) {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
+}
+.dense article :is(p, pre, ul, ol, hr, .stats, h2, h3) {
+  margin-block: 0.45em;
+}
+.dense article :is(h2, h3) {
+  font-size: 1em;
+}
+.dense article .stats {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.dense :is(pre, .katex-display, .jobs, .suggest) {
+  padding: 5px 7px;
+}
+.dense code {
+  line-height: 1.4;
+}
+.dense .card {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 200px;
+  height: 24px;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.dense .card svg {
+  flex: none;
+}
+.dense .card > div:not(.react-flow__handle) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.dense .card:hover {
+  background: var(--control);
+}
+.dense .selected .card {
+  background: var(--tint);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.dense .card .react-flow__handle {
+  opacity: 0;
+}
+.dense .fold {
+  order: 1;
+  padding: 0 3px;
+  min-width: 18px;
+  background: transparent;
+}
+.dense .fold:hover {
+  background: var(--line);
+}
+.dense .chunk {
+  top: 27px;
+  left: 0;
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 2px;
+  background: transparent;
+}
+.dense .react-flow__node-default {
+  border: none;
+  border-radius: 0;
+  padding: 3px 5px;
+  background: transparent !important;
+}
+.dense .react-flow__node-default.selected {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.dense .composer {
+  --gutter: 8px;
+  padding-block: 4px;
+}
+.dense .actions {
+  gap: 4px;
+}
+.dense .actions textarea {
+  padding: 4px 6px;
+  margin-top: 3px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.dense .composer button.send {
+  padding: 6px 14px;
+}
+
+.settings {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 22px;
+  width: min(480px, 94vw);
+}
+.settings::backdrop { background: #02080da8; }
+.settings h2 { margin: 0 0 18px; font-size: 18px; }
+.settings fieldset { border: 0; padding: 0; margin: 0; }
+.settings legend { color: var(--accent); margin-bottom: 8px; }
+.settings label {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 8px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.settings label:has(input:checked) { background: var(--tint); }
+.settings input { accent-color: var(--accent); width: auto; }
+.settings small { display: block; margin-top: 5px; color: var(--subtle); }
+.settings form { text-align: right; margin-top: 16px; }
+
+.actions select.branch-mode {
+  max-width: min(260px, 90vw);
+}
+
+:root {
+  color-scheme: dark;
+  --base: light-dark(#f3f6fa, #10161d);
+  --panel: light-dark(#fff, #161e27);
+  --control: light-dark(#edf1f6, #22303e);
+  --line: light-dark(#cbd5e0, #3b5062);
+  --ink: light-dark(#172739, #e1eaf4);
+  --subtle: light-dark(#526479, #a7bbc8);
+  --tint: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  --font: system-ui, sans-serif;
+}
+:root, [data-palette=jade] { --accent: light-dark(#006f60, #78e5c7); }
+[data-palette=blue] { --accent: light-dark(#195fb8, #86c4ff); }
+[data-palette=iris] { --accent: light-dark(#6742bd, #c0a5ff); }
+[data-palette=rose] { --accent: light-dark(#ad315f, #ff95b5); }
+[data-palette=amber] { --accent: light-dark(#995007, #ffbf69); }
+[data-font=sans] { --font: "Inter", "Noto Sans CJK SC", Arial, sans-serif; }
+[data-font=serif] { --font: Georgia, "Noto Serif CJK SC", serif; }
+[data-font=mono] { --font: "JetBrains Mono", "DejaVu Sans Mono", monospace; }
+body, .dense article, .actions textarea, select { font-family: var(--font); }
+[data-size="16"] article {font-size:16px}
+[data-size="18"] article {font-size:18px}
+[data-size="20"] article {font-size:20px}
+.react-flow__controls button {background:var(--control);border-color:var(--line)}
+.react-flow__controls button:hover {background:var(--tint)}
+pre:has(.hljs) {background:#0d1117}
+select {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+select:hover:not(:disabled), select:open {border-color:var(--accent);background:var(--tint)}
+select:disabled {opacity:.55;cursor:default}
+:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance:base-select; }
+  select {align-items:center; gap:10px; white-space:nowrap;}
+  select::picker-icon {
+    content:""; width:6px; height:6px; flex:none; margin: -3px 3px 0 auto;
+    border:solid var(--accent); border-width:0 1.6px 1.6px 0; rotate:45deg;
+  }
+  select:open::picker-icon {rotate:225deg;margin-top:3px}
+  select::picker(select) {
+    color:var(--ink);background:var(--panel);padding:5px;
+    border:1px solid var(--line);border-radius:10px;
+    box-shadow:0 10px 32px #07122038; margin-block:4px;
+    max-height:min(45vh,390px);max-width:min(440px,96vw);
+    min-width:min(150px,90vw);width:max-content;overflow:auto;
+  }
+  option {padding:7px 10px;gap:10px;border-radius:6px;white-space:normal;overflow-wrap:anywhere}
+  option:checked {color:var(--accent);background:var(--tint);font-weight:600}
+  option:hover, option:focus-visible {background:var(--control);outline:none}
+  option::checkmark {order:1;margin-left:auto;color:var(--accent)}
+}
+.settings {max-height:90vh;overflow:auto;box-shadow:0 24px 80px #0004}
+.settings .fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.settings .fields label {flex-direction:column;gap:4px;padding:0;font-size:13px;color:var(--subtle)}
+.fields select {width:100%;max-width:none}
+.settings .appearance {margin-bottom:16px;border-bottom:1px solid var(--line)}
+.swatches {display:flex;align-items:center;gap:8px;margin:14px 0;font-size:13px}
+.swatches label {padding:4px;border-radius:50%}
+.swatches input {appearance:none;width:22px;height:22px;margin:0;padding:0;border-radius:50%;background:var(--accent);cursor:pointer}
+.swatches input:checked {box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+.settings p {font-size:12px;color:var(--subtle)}
+.location {border-top:1px solid var(--line);padding-top:12px;font-size:13px}
+.location summary {cursor:pointer}
+.location code {display:block;overflow-wrap:anywhere;padding-block:6px}
+.location button {margin:8px 8px 0 0}
+.settings form button {background:var(--accent);color:light-dark(white,#0c202d);padding-inline:22px}
+
+/* The top-layer picker and each option have their own box. */
+.dense select {gap:6px}
+@supports (appearance: base-select) {
+  .dense select::picker(select) {
+    border-radius:0;
+    padding:2px;
+    margin-block:1px;
+    min-width:min(112px,90vw);
+    box-shadow:0 3px 10px #0003;
+  }
+  .dense select option {
+    border-radius:0;
+    padding:2px 6px;
+    line-height:1.4;
+    gap:6px;
+  }
+}
+
+[data-palette=mono] {--accent:light-dark(#000,#fff)}
+:root[data-palette=mono] {
+  --base:light-dark(#fff,#000);
+  --panel:light-dark(#fff,#101010);
+  --control:light-dark(#f3f3f3,#222);
+  --line:light-dark(#bdbdbd,#555);
+  --ink:light-dark(#111,#eee);
+  --subtle:light-dark(#555,#bbb);
+}
+[data-palette=mono] :is(.send,.settings form button) {color:var(--base)}
+[data-palette=mono] :is(.send,.settings form button):hover {background:var(--ink)}
+[data-palette=mono] .settings::backdrop {background:#0008}
+[data-palette=mono] :is(.session,.user,.branch_summary,i,em,.task [role=alert]) {color:var(--ink)}
+[data-palette=mono] .card {border-color:var(--line)}
+[data-palette=mono] .selected .card {border-color:var(--accent)}
+:root[data-palette=mono] .workbench:not(.dense) .card.user {background:var(--control)}
+:root[data-palette=mono] .workbench:not(.dense) .selected .card {background:var(--tint)}
+[data-palette=mono] p[role=alert] {background:var(--control);border:1px solid var(--ink)}
+[data-palette=mono] :is(.react-flow__edges, pre:has(.hljs)) {filter:grayscale(1)}
+[data-palette=mono] .react-flow__handle {background:var(--accent)}
+[data-palette=mono] select::picker(select) {box-shadow:0 4px 16px #0003}
+.swatches {flex-wrap:wrap}
+
+/* React Flow sets its own color-scheme even when the host uses a fixed theme. */
+:root .workbench .react-flow {
+  color-scheme:inherit;
+  --xy-background-color:var(--base);
+  color:var(--ink);
+}
+:root[data-canvas-scheme=light] .workbench .react-flow {color-scheme:light}
+:root[data-canvas-scheme=dark] .workbench .react-flow {color-scheme:dark}
+.fields label:last-child:nth-child(odd) {grid-column:1 / -1}

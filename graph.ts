@@ -49,6 +49,7 @@ export function layout(
   map: Map<string, Item>,
   root: string,
   closed: Set<string>,
+  dense = false,
 ) {
   const rows: { n: Item; x: number; y: number; count: number }[] = [];
   let col = 0;
@@ -62,11 +63,16 @@ export function layout(
     const todo = closed.has(key) ? [...n.children] : [];
     for (let i = 0; i < todo.length; i++)
       todo.push(...map.get(todo[i])!.children);
-    rows.push({ n, x: x * 251, y: depth * 106, count: todo.length });
+    rows.push({ n, x: x * (dense ? 218 : 251), y: depth * (dense ? 50 : 106), count: todo.length });
     return x;
   }
   visit(root, 0);
   return rows;
+}
+
+export function isFinalAnswer(e: Entry) {
+  return e.role === "assistant" && !e.tool &&
+    (!e.stopReason || e.stopReason === "stop") && !!e.text.trim();
 }
 
 export function compact(map: Map<string, Item>, opened: Set<string>) {
@@ -78,6 +84,7 @@ export function compact(map: Map<string, Item>, opened: Set<string>) {
       !n.e ||
       n.children.length !== 1 ||
       n.e.role === "user" ||
+      isFinalAnswer(n.e) ||
       n.e.role === "branch_summary" ||
       n.e.role === "compaction" ||
       n.summary

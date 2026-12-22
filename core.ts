@@ -12,6 +12,7 @@ export type Entry = {
     window?: number;
   };
   tool?: boolean;
+  stopReason?: string;
   id: string;
   parentId?: string;
   fromId?: string;
@@ -130,6 +131,7 @@ export function read(
             role,
             text,
             time: r.timestamp,
+            stopReason: r.message?.stopReason,
             tool:
               role === "toolResult" ||
               !!r.message?.content?.some?.((v: any) => v.type === "toolCall"),

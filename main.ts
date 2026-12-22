@@ -1,6 +1,6 @@
 import { tasks } from "./rpc";
-import { prefs, writePref } from "./preferences";
-import { app, BrowserWindow, ipcMain } from "electron";
+import { prefs, writePref, setLocation } from "./preferences";
+import { app, dialog, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { request } from "./remote";
 app.whenReady().then(() => {
@@ -21,6 +21,11 @@ app.whenReady().then(() => {
   });
   ipcMain.on("rpc", (_, msg) => jobs.handle(msg));
   win.on("closed", () => jobs.dispose());
+  ipcMain.handle("location", async (_, reset) => {
+    if (reset) return setLocation();
+    const result = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
+    if (!result.canceled && result.filePaths[0]) return setLocation(result.filePaths[0]);
+  });
   ipcMain.handle("preferences", () => prefs());
   ipcMain.on("save", (_, k, v) => writePref(k, v));
   ipcMain.handle("sessions", (_, source, id) => request(source, id));

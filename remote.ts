@@ -1,6 +1,7 @@
 import { testRoot } from "./rpc";
 import { execFile } from "node:child_process";
 import { gunzipSync } from "node:zlib";
+import { sessionLocation } from "./preferences";
 import { read } from "./core";
 
 const script = String.raw`
@@ -33,7 +34,7 @@ with gzip.GzipFile(fileobj=sys.stdout.buffer,mode='wb',compresslevel=2) as out:
     out.write((json.dumps([str(p),p.read_text(encoding='utf8',errors='replace')],ensure_ascii=False)+'\n').encode())
 `;
 export async function loadSessions(host: string) {
-  if (host === "local") return read();
+  if (host === "local") return read(sessionLocation().root);
   if (host !== "server-a" && host !== "server-wsl") throw Error("无效主机");
   const buf = await new Promise<Buffer>((resolve, reject) => {
     const proc = execFile(

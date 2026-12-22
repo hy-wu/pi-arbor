@@ -1,3 +1,4 @@
+import {tr} from "./locale";
 import React, { useEffect, useState, useRef } from "react";
 import type { Item } from "./graph";
 type Job = {
@@ -11,15 +12,21 @@ type Job = {
   body: string;
   title: string;
   info?: boolean;
+  source?: string;
+  queued?: string[];
+  failed?: string[];
 };
 const labels = {
-  branch: "会话内续问",
-  fork: "独立 Fork",
-  summary: "总结后分支",
+  branch: "pi:分支 · 当前会话",
+  arbor: "arbor:总结后分支",
+  fork: "Fork · 新会话（含所选节点）",
+  summary: "pi:总结后分支",
+  custom: "pi:以自定义提示词总结后分支",
   parallel: "并行 Fork",
 };
 type Mode = keyof typeof labels;
 export function Composer({
+  ctrlSend,
   focus,
   map,
   send,
@@ -27,6 +34,7 @@ export function Composer({
   go,
   refresh,
 }: {
+  ctrlSend: boolean;
   focus?: Item;
   map: Map<string, Item>;
   send: (msg: any) => void;
@@ -34,11 +42,15 @@ export function Composer({
   go: (key: string) => void;
   refresh: () => void;
 }) {
+  const shortcut = ctrlSend ? "Ctrl / ⌘ + Enter" : "Enter";
   const [mode, choose] = useState<Mode>("branch");
+  const [instructions, setInstructions] = useState("");
+  const summarizing = mode === "summary" || mode === "custom" || mode === "arbor";
   const [draft, write] = useState("");
+  const [requested, setEffort] = useState("");
   const [model, pick] = useState("");
   const [catalog, setCatalog] = useState<
-    Record<string, { models: string[]; commands: string[] }>
+    Record<string, { models: string[]; commands: string[]; levels: Record<string, string[]> }>
   >({});
   const [jobs, setJobs] = useState<Job[]>([]);
   const [shown, show] = useState(false);
@@ -70,18 +82,26 @@ export function Composer({
   const s = focus?.s;
   const e = focus?.e || s?.entries.at(-1);
   const options = catalog[s?.file || ""];
+  const levels = options?.levels?.[model] ?? [];
+  const effort = levels.includes(requested) ? requested : "";
   useEffect(() => {
     pick("");
+    setEffort("");
     tell("");
   }, [s?.file]);
   useEffect(() => {
     let timer: any;
     const off = subscribe(({ job, event: v }) => {
       if (!job) return;
+      if (v.rejected) {
+        tell(tr("追加失败 · ") + tr(v.reason));
+        show(true);
+      }
       if (v.models) setCatalog((prev) => ({ ...prev, [v.file]: v }));
       setJobs((prev) =>
         prev.map((j) =>
-          j.id === job ? { ...j, ...v, body: j.body + (v.delta || "") } : j,
+          j.id === job ? { ...j, ...v, failed: v.rejected ? [...(j.failed || []), v.rejected] : j.failed,
+            body: j.body + (v.delta || "") } : j,
         ),
       );
       if (v.changed && !timer)
@@ -103,10 +123,11 @@ export function Composer({
     setJobs((prev) => [
       {
         id,
-        title: info ? "可用模型与命令" : text.slice(0, 64) || "总结分支",
+        title: info ? tr("可用模型与命令") : text.slice(0, 64) || tr("总结分支"),
         host: s.machine!,
-        status: "连接 Pi…",
+        status: tr("连接 Pi…"),
         body: "",
+        source: !info && text && text !== "/compact" ? s.file : undefined,
         info,
       },
       ...prev.filter((j, i) => !j.done || i < 30),
@@ -119,15 +140,30 @@ export function Composer({
         file: s.file.slice(s.machine.length + 1),
         session: s.id,
         entry: e.id,
-        mode: kind,
+        mode: kind === "custom" ? "summary" : kind,
+        instructions: kind === "custom" || kind === "arbor" ? instructions.trim() : undefined,
         text,
         model,
+        effort,
       },
     });
   }
   function submit() {
     const text = draft.trim();
     tell("");
+    if (/^\/thinking(?:\s|$)/.test(text)) {
+      const level = text.slice(9).trim();
+      if (level === "auto" || levels.includes(level)) {
+        setEffort(level === "auto" ? "" : level);
+        write("");
+      } else if (!options) {
+        start("info", "");
+        tell(tr("正在加载模型，加载后请重新提交 /thinking"));
+      } else {
+        tell(tr("当前 ") + (effort || "auto") + tr(" · /thinking auto 或 ") + levels.join(" / "));
+      }
+      return;
+    }
     if (text === "/tree") {
       if (focus) go(focus.key);
       write("");
@@ -153,7 +189,7 @@ export function Composer({
       !["/compact"].includes(text.split(" ")[0]) &&
       !options
     ) {
-      tell("请先加载可用命令");
+      tell(tr("请先加载可用命令"));
       start("info", "");
       show(true);
       return;
@@ -164,13 +200,31 @@ export function Composer({
         .map((t) => t.trim())
         .filter(Boolean);
       if (parts.length < 2 || parts.length > 6) {
-        tell("请用单独一行 --- 分隔 2 至 6 个问题");
+        tell(tr("请用单独一行 --- 分隔 2 至 6 个问题"));
         return;
       }
       parts.forEach((q) => start("fork", q));
-    } else if (text || mode === "summary") start(mode, text);
+    } else if (mode === "custom" && !instructions.trim()) {
+      tell(tr("请填写摘要提示词"));
+      return;
+    } else if (text || summarizing) start(mode, text);
     else return;
     show(true);
+    write("");
+  }
+  const candidates = jobs.filter((j) => !j.done && j.source && s &&
+    (j.source === s.file || (j.host === s.machine && j.session === s.id)));
+  function append(job?: Job) {
+    const message = draft.trim();
+    if (!message) return;
+    if (!job && !candidates.length) return submit();
+    show(true);
+    if (!job && candidates.length > 1) {
+      tell(tr("请选择任务旁的「追加」"));
+      return;
+    }
+    tell("");
+    send({ type: "followUp", id: (job ?? candidates[0]).id, message });
     write("");
   }
   const running = jobs.filter((j) => !j.done).length;
@@ -186,7 +240,7 @@ export function Composer({
             return (
               <div key={j.id} className="task">
                 <small>
-                  {j.host} · {j.done ? (j.error ? "失败" : "完成") : j.status}　
+                  {j.host} · {j.done ? (j.error ? tr("失败") : tr("完成")) : tr(j.status)}　
                   {j.title}
                 </small>
                 {target && entry && (
@@ -196,15 +250,24 @@ export function Composer({
                       show(false);
                     }}
                   >
-                    定位结果
+                    {tr("定位结果")}
                   </button>
                 )}
                 {!j.done && (
                   <button onClick={() => send({ type: "stop", id: j.id })}>
-                    停止
+                    {tr("停止")}
                   </button>
                 )}
-                {j.error && <div role="alert">{j.error}</div>}
+                {candidates.includes(j) && (
+                  <button disabled={!draft.trim()} onClick={() => append(j)}>{tr("追加")}</button>
+                )}
+                {j.queued?.map((text, i) => <div key={i}>{tr("等待追加 ·")} {text}</div>)}
+                {j.failed?.map((text, i) => (
+                  <button key={i} title={text} onClick={() => write(draft ? draft + "\n" + text : text)}>
+                    {tr("恢复未发送消息 ·")} {text.slice(0, 36)}
+                  </button>
+                ))}
+                {j.error && <div role="alert">{tr(j.error)}</div>}
                 <div>{j.body}</div>
               </div>
             );
@@ -212,15 +275,15 @@ export function Composer({
         </div>
       )}
       <div className="actions">
-        <b>⑂　{e?.id || "选择节点"}</b>
+        <b>⑂　{e?.id || tr("选择节点")}</b>
         <select
-          aria-label="分支方式"
+          className="branch-mode" aria-label={tr("分支方式")}
           value={mode}
-          onChange={(ev) => choose(ev.target.value as Mode)}
+          onChange={(ev) => { choose(ev.target.value as Mode); tell(""); }}
         >
           {Object.entries(labels).map(([k, v]) => (
             <option key={k} value={k}>
-              {v}
+              {tr(v)}
             </option>
           ))}
         </select>
@@ -231,38 +294,59 @@ export function Composer({
             show(true);
           }}
         >
-          加载模型 / 命令
+          {tr("加载模型 / 命令")}
         </button>
         <select
-          aria-label="模型"
+          aria-label={tr("模型")}
           value={model}
-          onChange={(ev) => pick(ev.target.value)}
+          onChange={(ev) => { pick(ev.target.value); setEffort(""); tell(""); }}
         >
-          <option value="">沿用 Pi 模型</option>
+          <option value="">{tr("沿用 Pi 模型")}</option>
           {options?.models.map((m) => (
             <option key={m}>{m}</option>
           ))}
         </select>
-        <small>
+        <select aria-label={tr("推理级别 Effort")} value={effort} disabled={!levels.length}
+          onChange={(ev) => setEffort(ev.target.value)}>
+          <option value="">{options ? tr("沿用 Pi 推理级别") : tr("请先加载模型")}</option>
+          {levels.map((level) => (
+            <option key={level} value={level}>Effort · {level}</option>
+          ))}
+        </select>
+        <small style={{ color: "inherit" }}>
           {hint ||
-            (mode === "summary"
-              ? "总结当前叶到所选节点间的分支"
+            (mode === "arbor"
+              ? tr("总结本会话当前分支，从首条提问前分支，忽略所选节点")
+              : summarizing
+              ? tr("请选择较早节点，Pi 将回退并总结离开的分支")
               : mode === "parallel"
-                ? "每个问题独立派生，用单独一行 --- 分隔"
+                ? tr("每个问题独立派生，用单独一行 --- 分隔")
+                : mode === "fork"
+                  ? tr("复制路径到新会话，包含所选节点（Pi 的 at 模式）", "New session including the selected node (Pi position: at)")
                 : e?.role === "user" && mode === "branch"
-                  ? "从这条提问前重新发问"
-                  : "基于所选节点 · Ctrl + Enter")}
+                  ? tr("从这条提问前重新发问")
+                  : tr("基于所选节点 · ") + shortcut + tr(" 发送"))}
         </small>
         <button className="tasks-toggle" aria-expanded={shown} onClick={() => show(!shown)}>
-          任务 {running} / {jobs.length} {shown ? "▾" : "▴"}
+          {tr("任务")} {running} / {jobs.length} {shown ? "▾" : "▴"}
         </button>
       </div>
+      {(mode === "custom" || mode === "arbor") && (
+        <div className="actions">
+          <textarea aria-label={tr("摘要提示词")} rows={2}
+            placeholder={tr(`摘要提示词（${mode === "custom" ? tr("必填") : tr("可选")}），例如只保留技术决策和待办事项`, `Summary instructions (${mode==="custom"?"required":"optional"}), e.g. keep decisions and action items`)}
+            value={instructions}
+            onChange={(ev) => { setInstructions(ev.target.value); tell(""); }}
+          />
+        </div>
+      )}
       {draft.startsWith("/") && (
         <div className="suggest">
           {[
             ...new Set([
               "/tree",
               "/model",
+              "/thinking",
               "/fork",
               "/summary",
               "/help",
@@ -282,20 +366,31 @@ export function Composer({
       )}
       <div className="actions">
         <textarea
-          placeholder="从选中节点提问，或输入 / …"
+          placeholder={summarizing ? tr("分支后提问（留空则只生成摘要）") : candidates.length ? tr("Alt+Enter 排队追加到运行中的任务") : tr("从选中节点提问，或输入 / …")}
           value={draft}
           onChange={(ev) => write(ev.target.value)}
           onKeyDown={(ev) => {
-            if (
-              (ev.ctrlKey || ev.metaKey) &&
-              ev.key === "Enter" &&
-              !ev.nativeEvent.isComposing
-            )
-              submit();
+            if (ev.nativeEvent.isComposing || ev.keyCode === 229) return;
+            if (ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey && ev.key === "j") {
+              ev.preventDefault();
+              const input = ev.currentTarget;
+              input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
+              write(input.value);
+              return;
+            }
+            if (ev.key !== "Enter" || ev.shiftKey) return;
+            if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+              ev.preventDefault();
+              if (!ev.repeat && e) append();
+              return;
+            }
+            const modified = ev.ctrlKey || ev.metaKey;
+            if (ev.altKey || modified || !ctrlSend) ev.preventDefault();
+            if (!ev.altKey && modified === ctrlSend && !ev.repeat && e) submit();
           }}
         />
-        <button className="send" disabled={!e} onClick={submit}>
-          {mode === "parallel" ? "并行发送" : "发送"}
+        <button title={shortcut + tr(" 发送")} className="send" disabled={!e} onClick={submit}>
+          {mode === "parallel" ? tr("并行发送") : summarizing ? tr("总结后分支") : tr("发送")}
         </button>
       </div>
     </div>
