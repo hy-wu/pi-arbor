@@ -18,6 +18,7 @@ export type Entry = {
   fromId?: string;
   role: string;
   text: string;
+  promptText?: string;
   time: string;
 };
 export type Session = {
@@ -130,6 +131,11 @@ export function read(
             fromId: r.fromId,
             role,
             text,
+            // Pi fork restores only text parts, with no display separators.
+            promptText: role === "user" && Array.isArray(r.message?.content)
+              ? r.message.content.filter((part: any) => part.type === "text" && typeof part.text === "string")
+                  .map((part: any) => part.text).join("")
+              : undefined,
             time: r.timestamp,
             stopReason: r.message?.stopReason,
             tool:

@@ -63,6 +63,10 @@ const m = check(read(dir).sessions),
 assert.equal(m.get(k + "#1").children.length, 3);
 assert.equal(m.get(k + "#3").summary, k + "#2");
 assert.equal(layout(m, k, new Set([k]))[0].count, 5);
+write("multipart", [{...a,message:{role:"user",content:[
+  {type:"text",text:"first"}, {type:"image"}, {type:"text",text:" second"},
+]}}]);
+assert.equal(read(dir).sessions.find(s=>s.id==="multipart").entries[0].promptText,"first second");
 const { supportedLevels } = await import(dir + "/thinking.mjs");
 assert.deepEqual(supportedLevels({ reasoning: false }), ["off"]);
 assert.deepEqual(supportedLevels({ reasoning: true }), ["off", "minimal", "low", "medium", "high"]);

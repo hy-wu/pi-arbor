@@ -19,10 +19,12 @@ type Job = {
 const labels = {
   branch: "pi:分支 · 当前会话",
   arbor: "arbor:总结后分支",
-  fork: "Fork · 新会话（含所选节点）",
+  fork: "pi:Fork",
+  clone: "pi:Clone",
+  arborClone: "arbor:Clone",
   summary: "pi:总结后分支",
   custom: "pi:以自定义提示词总结后分支",
-  parallel: "并行 Fork",
+  parallel: "并行克隆",
 };
 type Mode = keyof typeof labels;
 export function Composer({
@@ -81,6 +83,22 @@ export function Composer({
   ref.current = refresh;
   const s = focus?.s;
   const e = focus?.e || s?.entries.at(-1);
+  const cloning = mode === "clone" || mode === "arborClone";
+  const question = e?.role === "user" ? e.promptText ?? e.text : undefined;
+  const restore = mode === "fork" || mode === "branch";
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  useEffect(() => setConfirmRestore(false), [draft, mode, focus?.key, e?.id]);
+  const autoText = useRef("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  function fill(text: string) {
+    autoText.current = text;
+    write(text);
+  }
+  useEffect(() => {
+    // Never replace a manually edited draft when browsing another node.
+    if (!draft || draft === autoText.current) fill(restore ? question ?? "" : "");
+    tell("");
+  }, [mode, focus?.key, e?.id]);
   const options = catalog[s?.file || ""];
   const levels = options?.levels?.[model] ?? [];
   const effort = levels.includes(requested) ? requested : "";
@@ -123,7 +141,7 @@ export function Composer({
     setJobs((prev) => [
       {
         id,
-        title: info ? tr("可用模型与命令") : text.slice(0, 64) || tr("总结分支"),
+        title: info ? tr("可用模型与命令") : text.slice(0, 64) || (cloning ? tr(labels[mode]) : tr("总结分支")),
         host: s.machine!,
         status: tr("连接 Pi…"),
         body: "",
@@ -166,7 +184,8 @@ export function Composer({
     }
     if (text === "/tree") {
       if (focus) go(focus.key);
-      write("");
+      choose("branch");
+      fill(question ?? "");
       return;
     }
     if (text === "/model" || text === "/help") {
@@ -174,9 +193,9 @@ export function Composer({
       write("");
       return;
     }
-    if (text === "/fork") {
-      choose("fork");
-      write("");
+    if (text === "/fork" || text === "/clone") {
+      choose(text === "/fork" ? "fork" : "clone");
+      fill(text === "/fork" ? question ?? "" : "");
       return;
     }
     if (text === "/summary") {
@@ -194,6 +213,10 @@ export function Composer({
       show(true);
       return;
     }
+    if (mode === "fork" && question === undefined) {
+      tell(tr("pi:Fork 需要选择一条用户提问"));
+      return;
+    }
     if (mode === "parallel") {
       const parts = text
         .split(/^---\s*$/m)
@@ -203,11 +226,11 @@ export function Composer({
         tell(tr("请用单独一行 --- 分隔 2 至 6 个问题"));
         return;
       }
-      parts.forEach((q) => start("fork", q));
+      parts.forEach((q) => start("arborClone", q));
     } else if (mode === "custom" && !instructions.trim()) {
       tell(tr("请填写摘要提示词"));
       return;
-    } else if (text || summarizing) start(mode, text);
+    } else if (text || summarizing || cloning) start(mode, text);
     else return;
     show(true);
     write("");
@@ -287,6 +310,13 @@ export function Composer({
             </option>
           ))}
         </select>
+        {restore && question && draft !== question && (
+          <button onClick={() => {
+            if (draft && !confirmRestore) return setConfirmRestore(true);
+            fill(question);
+            editor.current?.focus();
+          }}>{confirmRestore ? tr("确认替换草稿", "Confirm replacement") : tr("回填原提问", "Restore prompt")}</button>
+        )}
         <button
           disabled={!e}
           onClick={() => {
@@ -322,7 +352,11 @@ export function Composer({
               : mode === "parallel"
                 ? tr("每个问题独立派生，用单独一行 --- 分隔")
                 : mode === "fork"
-                  ? tr("复制路径到新会话，包含所选节点（Pi 的 at 模式）", "New session including the selected node (Pi position: at)")
+                  ? question === undefined ? tr("pi:Fork 需要选择一条用户提问") : tr("从提问前派生新会话，可编辑后发送", "Edit and send in a new session starting before this question")
+                : mode === "clone"
+                  ? tr("复制当前活动分支到末端，忽略所选节点", "Copy the active path through its tip, ignoring selection")
+                : mode === "arborClone"
+                  ? tr("复制到所选节点（含）并新建会话", "Copy through the selected node into a new session")
                 : e?.role === "user" && mode === "branch"
                   ? tr("从这条提问前重新发问")
                   : tr("基于所选节点 · ") + shortcut + tr(" 发送"))}
@@ -348,6 +382,7 @@ export function Composer({
               "/model",
               "/thinking",
               "/fork",
+              "/clone",
               "/summary",
               "/help",
               ...(options?.commands || []),
@@ -366,9 +401,10 @@ export function Composer({
       )}
       <div className="actions">
         <textarea
-          placeholder={summarizing ? tr("分支后提问（留空则只生成摘要）") : candidates.length ? tr("Alt+Enter 排队追加到运行中的任务") : tr("从选中节点提问，或输入 / …")}
+          ref={editor}
+          placeholder={cloning ? tr("留空仅克隆，或输入克隆后的问题", "Leave blank to clone only, or ask a follow-up") : summarizing ? tr("分支后提问（留空则只生成摘要）") : candidates.length ? tr("Alt+Enter 排队追加到运行中的任务") : tr("从选中节点提问，或输入 / …")}
           value={draft}
-          onChange={(ev) => write(ev.target.value)}
+          onChange={(ev) => { autoText.current = ""; write(ev.target.value); }}
           onKeyDown={(ev) => {
             if (ev.nativeEvent.isComposing || ev.keyCode === 229) return;
             if (ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey && ev.key === "j") {
@@ -390,7 +426,7 @@ export function Composer({
           }}
         />
         <button title={shortcut + tr(" 发送")} className="send" disabled={!e} onClick={submit}>
-          {mode === "parallel" ? tr("并行发送") : summarizing ? tr("总结后分支") : tr("发送")}
+          {mode === "parallel" ? tr("并行发送") : summarizing ? tr("总结后分支") : cloning && !draft.trim() ? tr("克隆", "Clone") : tr("发送")}
         </button>
       </div>
     </div>

@@ -15,7 +15,9 @@ export default function(pi){
   async handler(args,ctx){
    const [mode,id,encoded]=args.split(' ')
    if(!ctx.sessionManager.getEntry(id))throw Error("Unknown entry")
-   const result=mode==='fork'?await ctx.fork(id,{position:'at'}):await ctx.navigateTree(id,{summarize:mode==='summary',customInstructions:encoded?Buffer.from(encoded,'base64').toString('utf8'):undefined})
+   const result=mode==='fork'||mode==='clone'||mode==='arborClone'
+     ? await ctx.fork(id,{position:mode==='fork'?'before':'at'})
+     : await ctx.navigateTree(id,{summarize:mode==='summary',customInstructions:encoded?Buffer.from(encoded,'base64').toString('utf8'):undefined})
    if(result.cancelled)throw Error("Navigation cancelled")
   }
  })
@@ -38,7 +40,7 @@ file=P(conf['file']).resolve(strict=True)
 if file.suffix!='.jsonl' or not any(r.resolve() in file.parents for r in roots):sys.exit('会话不在允许的 Pi 目录中')
 with file.open() as f:header=json.loads(f.readline())
 if header.get('id')!=conf['session']:sys.exit('会话已变更')
-if conf['mode'] not in ['fork','info']:
+if conf['mode'] not in ['fork','clone','arborClone','info']:
  lock=file.open()
  try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  except BlockingIOError:sys.exit('此会话正在生成，请使用独立 Fork')
@@ -79,7 +81,7 @@ export function run(t: Task, emit: (v: any) => void) {
     throw Error("隔离模式不允许访问其他会话");
   if (
     !["local", "server-a", "server-wsl"].includes(host) ||
-    !["fork", "branch", "summary", "arbor", "info"].includes(mode) ||
+    !["fork", "clone", "arborClone", "branch", "summary", "arbor", "info"].includes(mode) ||
     !/^[\w-]+$/.test(t.entry)
   )
     throw Error("无效节点");
@@ -252,7 +254,9 @@ export function run(t: Task, emit: (v: any) => void) {
     if (!before.entries.some((e: any) => e.id === t.entry))
       throw Error("目标节点不存在");
     const summarize = mode === "summary" || mode === "arbor";
-    let destination = t.entry;
+    const clone = mode === "clone" || mode === "arborClone";
+    const newSession = mode === "fork" || clone;
+    let destination = mode === "clone" ? before.leafId : t.entry;
     if (mode === "arbor") {
       const entries = new Map<string, any>(before.entries.map((e: any) => [e.id, e]));
       const seen = new Set<string>();
@@ -266,7 +270,12 @@ export function run(t: Task, emit: (v: any) => void) {
       destination = first.id;
     } else if (mode === "summary" && before.leafId === destination)
       throw Error("Pi 总结需要选择较早的节点。要总结当前整条分支，请选 arbor:总结后分支");
-    if (mode === "fork" || summarize || before.leafId !== destination) {
+    const selected = before.entries.find((e: any) => e.id === destination);
+    if (!selected) throw Error("目标节点不存在");
+    const user = selected.message?.role === "user";
+    if (mode === "fork" && !user) throw Error("pi:Fork 需要选择一条用户提问");
+    const target = !clone && user ? selected.parentId : selected.id;
+    if (newSession || summarize || before.leafId !== target) {
       const instructions = summarize && t.instructions?.trim();
       const r = await cmd("prompt", {
         message: "/arbor-position " + (summarize ? "summary" : mode) + " " + destination +
@@ -275,21 +284,24 @@ export function run(t: Task, emit: (v: any) => void) {
       if (r?.disposition !== "handled") throw Error("当前 Pi 未处理导航指令");
     }
     const after = await cmd("get_state");
-    if ((mode === "fork") === (after.sessionId === state.sessionId))
+    if (newSession === (after.sessionId === state.sessionId))
       throw Error("Pi 未完成会话切换");
     const tree = await cmd("get_entries");
     const leaf = tree.entries.find((e: any) => e.id === tree.leafId);
-    const selected = before.entries.find((e: any) => e.id === destination);
-    const target =
-      selected.message?.role === "user" ? selected.parentId : selected.id;
-    if (
-      mode !== "fork" &&
-      before.leafId !== t.entry &&
-      tree.leafId !== target &&
-      tree.leafId !== t.entry &&
-      !(leaf?.type === "branch_summary" && leaf.parentId === target)
-    )
-      throw Error("未定位到指定历史节点，已停止");
+    // Reopening the copied path may append fresh model/effort records.
+    let position = tree.leafId;
+    if (newSession) {
+      const old = new Set(before.entries.map((e: any) => e.id));
+      const fresh = new Map<string, any>(tree.entries.map((e: any) => [e.id, e]));
+      while (position && !old.has(position)) {
+        const record = fresh.get(position);
+        if (!record || !["thinking_level_change", "model_change"].includes(record.type)) break;
+        fresh.delete(position);
+        position = record.parentId;
+      }
+    }
+    if (!summarize && position !== target)
+      throw Error(newSession ? "派生位置不一致" : "未定位到指定历史节点，已停止");
     if (summarize && (leaf?.type !== "branch_summary" || leaf.fromId !== before.leafId ||
         leaf.parentId !== target || before.entries.some((e: any) => e.id === leaf.id)))
       throw Error("未生成预期的分支摘要，请检查会话树");
@@ -304,11 +316,9 @@ export function run(t: Task, emit: (v: any) => void) {
       await cmd("set_thinking_level", { level: t.effort });
     }
 
-    if (mode === "fork" && tree.leafId !== t.entry)
-      throw Error("派生位置不一致");
     emit({
       session: after.sessionId,
-      status: mode === "fork" ? "已派生" : "已定位",
+      status: newSession ? "已派生" : "已定位",
       changed: true,
     });
     if (!t.text.trim()) {

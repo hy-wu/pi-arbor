@@ -74,6 +74,14 @@ app
  if(bold.fontSize!==body.fontSize || bold.color!==body.color || +bold.fontWeight<600)
    throw Error('inline bold')
  const input=get('.composer textarea')
+ const original=input.value
+ if(!original.includes('重点')) throw Error('branch prompt not restored')
+ const type=text=>{
+   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,text)
+   input.dispatchEvent(new Event('input',{bubbles:true}))
+ }
+ type('')
+ await wait()
  const key=(opts={})=>input.dispatchEvent(new KeyboardEvent('keydown',{
    key:'Enter',bubbles:true,cancelable:true,...opts
  }))
@@ -84,10 +92,6 @@ app
  get('dialog form button').click()
  await wait()
  if(!key() || key({ctrlKey:true}) || key({metaKey:true})) throw Error('modified enter')
- const type=text=>{
-   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,text)
-   input.dispatchEvent(new Event('input',{bubbles:true}))
- }
  type('one')
  key({altKey:true})
  await wait()
@@ -117,15 +121,47 @@ app
  await choose('arbor')
  get('.send').click()
  await wait()
+ await choose('fork')
+ if(input.value!==original) throw Error('fork prompt')
+ await choose('arborClone')
+ if(input.value) throw Error('clone inherited prompt')
+ get('.send').click()
+ await wait()
+ type('/clone')
+ get('.send').click()
+ await wait()
+ if(select.value!=='clone'||input.value) throw Error('clone shortcut')
+ get('.send').click()
+ await wait()
+ type('/fork')
+ get('.send').click()
+ await wait()
+ if(select.value!=='fork'||input.value!==original) throw Error('fork shortcut')
+ type('edited draft')
+ await choose('branch')
+ if(input.value!=='edited draft') throw Error('draft overwritten')
+ await choose('fork')
+ get('.branch-mode + button').click()
+ await wait()
+ if(input.value!=='edited draft') throw Error('restore needs confirmation')
+ get('.branch-mode + button').click()
+ await wait()
+ if(input.value!==original) throw Error('explicit restore')
+ type('edited draft')
+ get('.send').click()
+ await wait()
  return values
  })()`);
-    if (packets.length !== 5 || packets[0].type !== "run" ||
+    if (packets.length !== 8 || packets[0].type !== "run" ||
         packets[1].type !== "followUp" || packets[1].id !== packets[0].id ||
         packets[1].message !== "two") throw Error("Alt+Enter " + JSON.stringify(packets));
     const [custom, plain, arbor] = packets.slice(2).map(p => p.task);
     if (custom.mode !== "summary" || custom.instructions !== "只保留结论" ||
         custom.text !== "下一步" || plain.mode !== "summary" || plain.instructions ||
         plain.text || arbor.mode !== "arbor" || arbor.text) throw Error("summary payload");
+    const [selected, active, fork] = packets.slice(5).map(p=>p.task);
+    if(selected.mode!=="arborClone" || selected.text || active.mode!=="clone" || active.text ||
+      fork.mode!=="fork" || fork.text!=="edited draft" || fork.entry!=="a") throw Error("navigation payloads");
     if (prefs.density !== "compact") throw Error("density not saved");
     await w.loadFile(__dirname + "/dist/index.html");
     await w.webContents.executeJavaScript(`(async()=>{

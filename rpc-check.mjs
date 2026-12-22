@@ -47,7 +47,7 @@ const info = await ask("info");
 assert(info.models.length);
 const branch = await ask("branch");
 const summary = await ask("summary");
-const forks = await Promise.all([ask("fork"), ask("fork")]);
+const forks = await Promise.all([ask("arborClone"), ask("arborClone")]);
 const after = await loadSessions("server-a");
 const original = after.sessions.find((x) => x.id === s.id);
 const added = original.entries.slice(s.entries.length);
@@ -70,7 +70,7 @@ for (const r of [branch, summary, ...forks]) {
 }
 assert.notEqual(forks[0].session, forks[1].session);
 console.log(
-  "Verified branch, summary origin, two independent forks, streaming, models:",
+  "Verified branch, summary origin, two independent selected-node clones, streaming, models:",
   info.models.length,
 );
 fs.rmSync(dir, { recursive: true });
